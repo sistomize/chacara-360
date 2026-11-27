@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Chácara · Tour 360</title>
+<meta property="og:title" content="Chácara · Tour 360">
+<meta property="og:description" content="Passeio virtual 360° do projeto · Coleta Engenharia">
+<meta property="og:image" content="https://sistomize.github.io/chacara-360/thumb.jpg">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500&family=Poppins:wght@300;400;500&display=swap">
+<style>
+/* Imersivo: a imagem ocupa a tela toda; controles flutuam sobre ela em vidro escuro. Visual único (sempre escuro). */
+:root{
+  --ink:#f6f1e9; --ink-soft:rgba(246,241,233,.72); --glass:rgba(24,20,16,.55); --glass-line:rgba(246,241,233,.18);
+  --wood:#b07a45; --wood-soft:rgba(176,122,69,.35);
+  --f-display:'Lora',Georgia,'Times New Roman',serif; --f-ui:'Poppins',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;background:#0d0b09;overflow:hidden;color:var(--ink);font-family:var(--f-ui)}
+#view{position:fixed;inset:0;touch-action:none;cursor:grab}
+#view.drag{cursor:grabbing}
+canvas{display:block}
+#fade{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s ease}
+#hs{position:fixed;inset:0;pointer-events:none}
+.spot{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:var(--ink);font:500 13px var(--f-ui)}
+.spot .ring{width:46px;height:46px;border-radius:50%;background:rgba(20,16,12,.45);border:2px solid var(--ink);display:grid;place-items:center;position:relative;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.spot .ring::before{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(246,241,233,.6);animation:pulse 2s ease-out infinite}
+.spot svg{width:20px;height:20px}
+.spot .lbl{background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--glass-line);padding:6px 12px;border-radius:999px;white-space:nowrap}
+.spot:focus-visible .ring{outline:3px solid var(--wood);outline-offset:4px}
+@keyframes pulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.45);opacity:0}}
+@media (prefers-reduced-motion:reduce){.spot .ring::before{animation:none}}
+#top{position:fixed;top:calc(env(safe-area-inset-top,0px) + 18px);left:max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:4px;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+#top h1{margin:0;font:400 26px/1.1 var(--f-display);letter-spacing:.02em}
+#top .room{font:300 14px var(--f-ui);color:var(--ink-soft)}
+#top .tag{align-self:flex-start;margin-top:6px;font:500 10.5px var(--f-ui);letter-spacing:.14em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:var(--wood-soft);border:1px solid rgba(176,122,69,.7)}
+#rooms{position:fixed;left:max(18px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 400px)}
+#tools{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);display:flex;gap:6px}
+.btn{font:400 13px var(--f-ui);color:var(--ink);background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--glass-line);border-radius:999px;padding:8px 14px;cursor:pointer;transition:background .2s,border-color .2s}
+.btn:hover{background:rgba(24,20,16,.75)}
+.btn[aria-pressed="true"]{border-color:var(--wood);background:rgba(176,122,69,.42)}
+.btn:focus-visible{outline:2px solid var(--wood);outline-offset:2px}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 74px);font:300 13px var(--f-ui);background:var(--glass);border:1px solid var(--glass-line);padding:8px 14px;border-radius:999px;transition:opacity .8s;pointer-events:none;white-space:nowrap}
+#load{position:fixed;inset:0;display:grid;place-items:center;font:300 14px var(--f-ui);color:var(--ink-soft);pointer-events:none;transition:opacity .4s}
+@media (max-width:900px),(hover:none) and (pointer:coarse){
+  #rooms,#tools,#top{display:none}
+  #hint{bottom:calc(env(safe-area-inset-bottom,0px) + 22px);white-space:normal;text-align:center;width:max-content;max-width:calc(100% - 40px)}
+  .spot .lbl{font-size:12px;padding:5px 10px}
+}
+</style>
+
+<div id="view" aria-label="Panorama 360° — arraste para olhar em volta"></div>
+<div id="hs"></div>
+<div id="fade"></div>
+<div id="load">Carregando…</div>
+<header id="top">
+  <h1>Chácara</h1>
+  <div class="room" id="roomName"></div>
+  <span class="tag" id="modeTag" hidden>Modelagem 3D</span>
+</header>
+<nav id="rooms" aria-label="Ambientes"></nav>
+<div id="tools">
+  <button class="btn" id="modelo" aria-pressed="false">Modelagem</button>
+  <button class="btn" id="auto" aria-pressed="false">Girar sozinho</button>
+  <button class="btn" id="full">Tela cheia</button>
+</div>
+<div id="hint">Arraste para olhar em volta · toque nos círculos para andar</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// Pontos do passeio. lon = graus a partir do centro da imagem (positivo = direita); lat = graus acima do horizonte.
+const ROOMS = {
+  deque:     {name:'Piscina e área gourmet', img:'deque_modelagem_v2.jpg',
+              spots:[{to:'gourmet',lon:-31.4,lat:-17},{to:'pia',lon:40.4,lat:-15},{to:'ducha',lon:-67.2,lat:-15},{to:'varanda',lon:137.4,lat:-17},{to:'pergolado',lon:-174.2,lat:-17}]},
+  gourmet:   {name:'Área gourmet', img:'gourmet_modelagem_v2.jpg',
+              spots:[{to:'deque',lon:58.6,lat:-18},{to:'pia',lon:3.5,lat:-17},{to:'ducha',lon:176.2,lat:-17}]},
+  varanda:   {name:'Varanda da casa', img:'varanda_modelagem_v2.jpg',
+              spots:[{to:'deque',lon:47.4,lat:-16},{to:'pergolado',lon:-59.8,lat:-16}]},
+  pergolado: {name:'Jardim do pergolado', img:'pergolado_modelagem_v2.jpg',
+              spots:[{to:'deque',lon:5.8,lat:-20},{to:'varanda',lon:30.2,lat:-13},{to:'lagos',lon:-105.3,lat:-17}]},
+  lagos:     {name:'Deque dos lagos', img:'lagos_modelagem_v2.jpg',
+              spots:[{to:'pergolado',lon:-15.3,lat:-17}]},
+  ducha:     {name:'Ducha externa', img:'ducha_modelagem_v2.jpg',
+              spots:[{to:'gourmet',lon:104,lat:-4},{to:'deque',lon:135,lat:-12}]},
+  pia:       {name:'Pia dos banheiros', img:'pia_modelagem_v2.jpg',
+              spots:[{to:'gourmet',lon:-84,lat:-20},{to:'deque',lon:-125.6,lat:-14}]}
+};
+const ORDER = ['deque','gourmet','pia','ducha','varanda','pergolado','lagos'];
+const LABEL_TO = {deque:'Ir para a piscina', gourmet:'Entrar na área gourmet', varanda:'Ir para a varanda',
+                  pergolado:'Ir para o pergolado', lagos:'Ir para os lagos', ducha:'Ir para a ducha', pia:'Ir para a pia dos banheiros'};
+
+const el = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.setSize(innerWidth, innerHeight);
+el.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 1, 1100);
+const geo = new THREE.SphereGeometry(500, 96, 64); geo.scale(-1,1,1);
+const mat = new THREE.MeshBasicMaterial({color:0xffffff});
+const sphere = new THREE.Mesh(geo, mat); scene.add(sphere);
+// render em 8K: duas metades de 4096x4096 (texturas de 8192 px não abrem em muitos celulares)
+const matL = new THREE.MeshBasicMaterial({color:0xffffff}), matR = new THREE.MeshBasicMaterial({color:0xffffff});
+const geoL = new THREE.SphereGeometry(500, 64, 64, 0, Math.PI); geoL.scale(-1,1,1);
+const geoR = new THREE.SphereGeometry(500, 64, 64, Math.PI, Math.PI); geoR.scale(-1,1,1);
+const halfL = new THREE.Mesh(geoL, matL), halfR = new THREE.Mesh(geoR, matR);
+halfL.visible = halfR.visible = false; scene.add(halfL); scene.add(halfR);
+function applyTex(t){
+  if(Array.isArray(t)){ matL.map=t[0]; matR.map=t[1]; matL.needsUpdate=matR.needsUpdate=true;
+    halfL.visible=halfR.visible=true; sphere.visible=false; }
+  else { mat.map=t; mat.needsUpdate=true; sphere.visible=true; halfL.visible=halfR.visible=false; }
+}
+const loader = new THREE.TextureLoader();
+const cache = {};
+let modo = 'render';   // 'render' ou 'modelo'
+const RV = {pergolado:'_r8k2'};   // versão do render por ambiente (nome novo evita cache)
+const src = (id,m) => { const v = RV[id]||'_r8k'; return m==='modelo' ? [ROOMS[id].img] : [id+v+'_L.jpg', id+v+'_R.jpg']; };
+function load1(u){ return new Promise(res => loader.load(u, t => {
+    t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = THREE.ClampToEdgeWrapping; res(t);
+  })); }
+function tex(id, m){
+  m = m || modo; const key = id+'|'+m;
+  if(!cache[key]){ const u=src(id,m);
+    cache[key] = u.length===1 ? load1(u[0]) : Promise.all(u.map(load1)); }
+  return cache[key];
+}
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+let lon = 0, lat = 0, cur = null, busy = false, auto = false;
+const D2R = Math.PI/180;
+function dirFor(lonView, latDeg){
+  const phi = (90 - latDeg)*D2R, th = lonView*D2R;
+  return new THREE.Vector3(Math.sin(phi)*Math.cos(th), Math.cos(phi), Math.sin(phi)*Math.sin(th));
+}
+// lon do panorama -> lon da vista (centro da imagem fica em 180)
+const viewLon = l => 180 + l;
+
+// pontos clicáveis
+const hsBox = document.getElementById('hs');
+const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+let spotEls = [];
+function buildSpots(){
+  hsBox.innerHTML=''; spotEls=[];
+  ROOMS[cur].spots.forEach(s=>{
+    const b=document.createElement('button'); b.className='spot'; b.type='button';
+    b.innerHTML='<span class="ring">'+arrow+'</span><span class="lbl">'+LABEL_TO[s.to]+'</span>';
+    b.addEventListener('click',e=>{e.stopPropagation(); go(s.to, s);});
+    hsBox.appendChild(b); spotEls.push({el:b, v:dirFor(viewLon(s.lon), s.lat).multiplyScalar(400)});
+  });
+}
+function placeSpots(){
+  const w=innerWidth,h=innerHeight;
+  spotEls.forEach(o=>{
+    const p=o.v.clone().project(camera);
+    const vis = p.z<1 && Math.abs(p.x)<1.2 && Math.abs(p.y)<1.2;
+    o.el.style.display = vis ? 'flex' : 'none';
+    if(vis){ o.el.style.left=((p.x+1)/2*w)+'px'; o.el.style.top=((1-p.y)/2*h)+'px'; }
+  });
+}
+
+// atalhos de ambiente
+const roomsNav=document.getElementById('rooms');
+ORDER.forEach(id=>{const b=document.createElement('button'); b.className='btn'; b.textContent=ROOMS[id].name; b.dataset.id=id;
+  b.addEventListener('click',()=>go(id)); roomsNav.appendChild(b);});
+function markRoom(){
+  document.getElementById('roomName').textContent=ROOMS[cur].name;
+  roomsNav.querySelectorAll('.btn').forEach(b=>b.setAttribute('aria-pressed', b.dataset.id===cur?'true':'false'));
+  if(location.hash.slice(1)!==cur) history.replaceState(null,'','#'+cur);
+}
+
+async function show(id, startLon){
+  const t = await tex(id);
+  applyTex(t); cur = id;
+  lon = viewLon(startLon||0); lat = 0;
+  buildSpots(); markRoom();
+  // pré-carrega só os vizinhos e libera da memória os demais (8K pesa no celular)
+  // celular: guarda só o ponto atual (as imagens 8K pesam na memória); computador: pré-carrega os vizinhos
+  const MOB = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820;
+  const keep=new Set([id+'|'+modo].concat(MOB ? [] : [id+'|render', id+'|modelo'].concat(ROOMS[id].spots.map(s=>s.to+'|'+modo))));
+  Object.keys(cache).forEach(k=>{ if(!keep.has(k)){ cache[k].then(t=>[].concat(t).forEach(x=>x.dispose())); delete cache[k]; } });
+  if(!MOB) ROOMS[id].spots.forEach(s=>tex(s.to));
+}
+
+// transição de caminhar: gira até o ponto, avança com zoom, clareia, troca, chega olhando para a frente
+const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+function tween(ms, f){return new Promise(r=>{const t0=performance.now();(function s(n){const k=Math.min(1,(n-t0)/ms);f(ease(k));k<1?requestAnimationFrame(s):r();})(t0);});}
+async function go(id, spot){
+  if(busy||id===cur) return; busy=true; auto=false; setAuto();
+  const fade=document.getElementById('fade');
+  if(spot){
+    const L0=lon, La0=lat; let target=viewLon(spot.lon); let d=((target-L0)%360+540)%360-180;
+    await tween(650,k=>{lon=L0+d*k; lat=La0+(0-La0)*k;});
+    const f0=camera.fov; tex(id);
+    fade.style.transition='opacity .45s ease'; fade.style.opacity=.85;
+    await tween(520,k=>{camera.fov=f0+(35-f0)*k; camera.updateProjectionMatrix();});
+  } else { fade.style.transition='opacity .3s ease'; fade.style.opacity=.85; await new Promise(r=>setTimeout(r,300)); }
+  // chega olhando na direção em que andou (se veio por um ponto), senão para a frente
+  let arrive=0;
+  if(spot){ const back=ROOMS[id].spots.find(s=>s.to===cur); if(back){ arrive=back.lon+180; if(arrive>180) arrive-=360; } }
+  await show(id, arrive);
+  camera.fov=40; camera.updateProjectionMatrix();
+  fade.style.transition='opacity .6s ease'; fade.style.opacity=0;
+  await tween(700,k=>{camera.fov=40+(75-40)*k; camera.updateProjectionMatrix();});
+  busy=false;
+}
+
+// arrastar / zoom
+let down=null;
+el.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,lon,lat}; el.classList.add('drag'); el.setPointerCapture(e.pointerId); auto=false; setAuto(); hideHint();});
+el.addEventListener('pointermove',e=>{ if(!down) return; const s=camera.fov/innerHeight;
+  lon=down.lon-(e.clientX-down.x)*s; lat=Math.max(-85,Math.min(85,down.lat+(e.clientY-down.y)*s)); });
+const up=()=>{down=null; el.classList.remove('drag');};
+el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
+el.addEventListener('wheel',e=>{e.preventDefault(); camera.fov=Math.max(30,Math.min(100,camera.fov+e.deltaY*0.05)); camera.updateProjectionMatrix();},{passive:false});
+let pinch=null;
+el.addEventListener('touchstart',e=>{ if(e.touches.length===2){ down=null; const [a,b]=e.touches; pinch={d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),f:camera.fov}; }},{passive:true});
+el.addEventListener('touchmove',e=>{ if(pinch&&e.touches.length===2){ const [a,b]=e.touches; const d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  camera.fov=Math.max(30,Math.min(100,pinch.f*pinch.d/d)); camera.updateProjectionMatrix(); }},{passive:true});
+el.addEventListener('touchend',e=>{ if(e.touches.length<2) pinch=null; });
+
+const modeBtn=document.getElementById('modelo');
+modeBtn.addEventListener('click',async()=>{
+  if(busy) return; modo = modo==='render' ? 'modelo' : 'render';
+  modeBtn.setAttribute('aria-pressed', modo==='modelo'?'true':'false');
+  document.getElementById('modeTag').hidden = modo!=='modelo';
+  const t=await tex(cur); applyTex(t);
+});
+const autoBtn=document.getElementById('auto');
+function setAuto(){autoBtn.setAttribute('aria-pressed',auto?'true':'false');}
+autoBtn.addEventListener('click',()=>{auto=!auto; setAuto();});
+document.getElementById('full').addEventListener('click',()=>{
+  try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen(); }catch(e){}
+});
+const hint=document.getElementById('hint'); let hintT=setTimeout(hideHint,6000);
+function hideHint(){hint.style.opacity=0; clearTimeout(hintT);}
+
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);});
+(function loop(){
+  requestAnimationFrame(loop);
+  if(auto && !busy) lon+=0.06;
+  camera.lookAt(dirFor(lon,lat));
+  renderer.render(scene,camera); placeSpots();
+})();
+
+const start = ROOMS[location.hash.slice(1)] ? location.hash.slice(1) : 'deque';
+show(start,0).then(()=>{ document.getElementById('load').style.opacity=0; });
+addEventListener('hashchange',()=>{ const id=location.hash.slice(1); if(ROOMS[id] && id!==cur && !busy) go(id); });
+</script>
+
+</html>
